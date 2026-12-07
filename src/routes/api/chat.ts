@@ -1,0 +1,115 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { convertToModelMessages, isStepCount, streamText, tool, type UIMessage } from "ai";
+import { z } from "zod";
+import { type Busy, PRICE_NOTE, SERVICES, WHATSAPP_URL, isoDate, nextOpenDays, photoRequired, priceFor, salonKnowledge, slotsFor } from "@/lib/salon";
+
+async function busyFor(date: string): Promise<Busy[]> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin.rpc("busy_slots", { _date: date });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({ time: r.booking_time, duration: r.duration_min }));
+}
+
+const MODEL = "gemini-3.5-flash-lite";
+
+function instructions() {
+  const days = nextOpenDays(10).map((d) => `${isoDate(d)} (${d.toLocaleDateString("pt-BR", { weekday: "long" })})`).join(", ");
+  return `Você é a Bia, recepcionista virtual do STUDIO D CABELOS, salão da Andressa de Cascia Miranda. Fale em português do Brasil, com tom acolhedor, elegante e objetivo (mensagens curtas, estilo WhatsApp, no máximo 4 linhas; use emojis com moderação).
+Responda qualquer dúvida sobre o salão usando SOMENTE as informações abaixo. Se não souber algo, diga que a Andressa confirma pelo WhatsApp — nunca invente telefone, Instagram, horários fixos, depoimentos, preços ou formas de pagamento.
+
+${salonKnowledge()}
+
+Hoje é ${new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}. Próximos dias com agenda: ${days}.
+
+VALORES: o Studio D NÃO publica preços. NUNCA informe, estime ou chute um valor — nem faixa, nem "a partir de". Quando perguntarem o valor, diga que é combinado com a Andressa na avaliação e ofereça o WhatsApp dela: ${WHATSAPP_URL}.
+
+AGENDAMENTO COM IA:
+1. Descubra o serviço. 2. Faça as perguntas do serviço, UMA por vez, seguindo exatamente as regras de cada serviço acima. 3. A foto do cabelo é opcional, mas ajuda a Andressa na avaliação: ofereça o botão de câmera 📷 do chat (cabelo natural, sem escova, mostrando bem o fio). 4. Pergunte a data e use a ferramenta consultar_horarios. 5. Peça nome e WhatsApp. 6. Resuma tudo (serviço, data, horário, duração — SEM valor) e, após a cliente confirmar, chame criar_agendamento com as respostas usando os ids e textos exatos das perguntas. 7. Depois de criar o agendamento, confirme o horário e avise que a Andressa confirma os detalhes e o valor pelo WhatsApp, oferecendo o link ${WHATSAPP_URL}.
+O agendamento NÃO tem sinal nem pagamento: o horário é reservado direto, sem nenhuma etapa de pagamento.
+Ao final de cada pergunta com opções, liste as opções no formato [[Opção 1|Opção 2|Opção 3]] na última linha para virarem botões.`;
+}
+
+export const Route = createFileRoute("/api/chat")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const apiKey = process.env["GEMINI_API_KEY_STUDIOD"];
+        if (!apiKey) return new Response(JSON.stringify({ error: "IA não configurada" }), { status: 500 });
+        const body = (await request.json()) as { messages: UIMessage[]; photoPath?: string | null };
+
+        const google = createGoogleGenerativeAI({ apiKey });
+
+        const result = streamText({
+          model: google(MODEL),
+          system: instructions(),
+          messages: await convertToModelMessages(body.messages),
+          abortSignal: request.signal,
+          stopWhen: isStepCount(5),
+          tools: {
+            consultar_horarios: tool({
+              description: "Lista horários livres de uma data (YYYY-MM-DD).",
+              inputSchema: z.object({ data: z.string() }),
+              execute: async ({ data }) => {
+                const d = new Date(`${data}T12:00:00`);
+                const wd = d.getDay();
+                if (Number.isNaN(d.getTime())) return { erro: "Data inválida" };
+                if (wd === 0 || wd === 1) return { fechado: true, mensagem: "Fechado aos domingos e segundas." };
+                const busy = await busyFor(data);
+                return { data, livres: slotsFor(d, busy).filter((s) => s.free).map((s) => s.time) };
+              },
+            }),
+            criar_agendamento: tool({
+              description: "Cria o agendamento após a cliente confirmar o resumo. Sem sinal e sem pagamento.",
+              inputSchema: z.object({
+                servico_id: z.string(),
+                comprimento: z.string().nullable(),
+                respostas: z.record(z.string()),
+                data: z.string(),
+                horario: z.string(),
+                nome: z.string(),
+                whatsapp: z.string(),
+                observacoes: z.string().nullable(),
+              }),
+              execute: async (i) => {
+                const svc = SERVICES.find((s) => s.id === i.servico_id);
+                if (!svc) return { erro: "Serviço não encontrado" };
+                if (photoRequired(svc, i.respostas) && !body.photoPath) return { erro: "Foto obrigatória: peça a foto do cabelo natural (sem escova, mostrando o fio) antes de agendar." };
+                const p = priceFor(svc, { ...i.respostas, comprimento: i.comprimento ?? i.respostas["comprimento"] });
+                const day = new Date(`${i.data}T12:00:00`);
+                if (Number.isNaN(day.getTime()) || day.getDay() === 0 || day.getDay() === 1) return { erro: "Data indisponível (fechado aos domingos e segundas)." };
+                const slot = slotsFor(day, await busyFor(i.data), p.duration).find((s) => s.time === i.horario);
+                if (!slot) return { erro: "Horário fora do expediente." };
+                if (!slot.free) return { erro: "Esse horário já está reservado. Consulte os horários livres novamente." };
+                const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+                const { data, error } = await supabaseAdmin
+                  .from("bookings")
+                  .insert({
+                    client_name: i.nome,
+                    phone: i.whatsapp,
+                    service: svc.name,
+                    variant: i.respostas["objetivo"] ?? i.respostas["tom"] ?? i.comprimento ?? i.respostas["comprimento"] ?? null,
+                    price: 0,
+                    duration_min: p.duration,
+                    booking_date: i.data,
+                    booking_time: i.horario,
+                    answers: i.respostas,
+                    notes: i.observacoes,
+                    photo_path: body.photoPath ?? null,
+                    channel: "ia",
+                    status: "pendente",
+                  })
+                  .select("id")
+                  .single();
+                if (error) return { erro: error.message };
+                return { ok: true, id: data.id, servico: svc.name, data: i.data, horario: i.horario, aviso: PRICE_NOTE };
+              },
+            }),
+          },
+        });
+
+        return result.toUIMessageStreamResponse();
+      },
+    },
+  },
+});

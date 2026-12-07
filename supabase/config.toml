@@ -1,0 +1,4 @@
+# Studio D Cabelos — projeto Supabase NOVO do Studio D (projeto próprio, não reutilizar o de outro salão).
+# TODO: substituir pelo project_id do projeto criado para o Studio D
+# após `supabase link` / criação do projeto no dashboard.
+project_id = "studio-d-cabelos"
