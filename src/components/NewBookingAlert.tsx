@@ -4,12 +4,16 @@ import { Bell, BellOff, X } from "lucide-react";
 type B = { id: string; client_name: string; service: string; booking_date: string; booking_time: string; channel: string | null };
 
 let ctx: AudioContext | null = null;
-/** Sininho gerado no navegador (sem arquivo de áudio). */
-export function ringBell() {
+/**
+ * Sininho gerado no navegador (sem arquivo de áudio).
+ * No iPhone o AudioContext nasce suspenso: é preciso ESPERAR o resume()
+ * terminar antes de agendar as notas, senão o sino toca no vazio.
+ */
+export async function ringBell() {
   try {
     ctx ??= new AudioContext();
-    if (ctx.state === "suspended") void ctx.resume();
-    const t0 = ctx.currentTime;
+    if (ctx.state === "suspended") await ctx.resume();
+    const t0 = ctx.currentTime + 0.05;
     [0, 0.35].forEach((delay) => {
       [1318.5, 1975.5, 2637].forEach((f, i) => {
         const o = ctx!.createOscillator();
@@ -33,7 +37,15 @@ export function ringBell() {
 export function NewBookingAlert({ bookings }: { bookings: B[] }) {
   const known = useRef<Set<string> | null>(null);
   const [alerts, setAlerts] = useState<B[]>([]);
-  const [sound, setSound] = useState(false);
+  const [sound, setSound] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("studio-d-sound") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
 
   useEffect(() => {
     if (!known.current) {
@@ -44,22 +56,36 @@ export function NewBookingAlert({ bookings }: { bookings: B[] }) {
     bookings.forEach((b) => known.current!.add(b.id));
     if (!fresh.length) return;
     setAlerts((a) => [...fresh, ...a].slice(0, 5));
-    ringBell();
+    if (soundRef.current) void ringBell();
     if ("Notification" in window && Notification.permission === "granted") {
       fresh.forEach((b) => new Notification("Novo agendamento 🔔", { body: `${b.client_name} · ${b.service} · ${b.booking_date.split("-").reverse().join("/")} às ${b.booking_time.slice(0, 5)}` }));
     }
   }, [bookings]);
 
-  function enable() {
-    ringBell();
+  async function toggleSound() {
+    if (sound) {
+      setSound(false);
+      try {
+        localStorage.setItem("studio-d-sound", "0");
+      } catch {
+        /* sem armazenamento disponível */
+      }
+      return;
+    }
+    await ringBell();
     setSound(true);
+    try {
+      localStorage.setItem("studio-d-sound", "1");
+    } catch {
+      /* sem armazenamento disponível */
+    }
     if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
   }
 
   return (
     <>
       <button
-        onClick={enable}
+        onClick={() => void toggleSound()}
         aria-label="Ativar som de aviso"
         className={`flex items-center gap-1.5 rounded-full border px-3 py-2 text-sm ${sound ? "border-primary text-primary" : "border-border animate-pulse"}`}
       >
