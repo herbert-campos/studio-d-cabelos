@@ -35,6 +35,7 @@ import { ANSWER_LABELS, SERVICES, brl, dur, isoDate } from "@/lib/salon";
 import { cn } from "@/lib/utils";
 import { awayClients, clientInsights, rankClients, type ClientInsight } from "@/lib/clients";
 import { NewBookingAlert } from "@/components/NewBookingAlert"; import { WaitlistSection } from "@/components/admin/WaitlistSection"; import { FollowUpSection } from "@/components/admin/FollowUpSection"; import { IdleForecastSection } from "@/components/admin/IdleForecastSection";
+import donaFoto from "@/assets/studio-d/dona-studio-d.jpg";
 
 const bookingsQ = queryOptions({ queryKey: ["bookings"], queryFn: () => listBookings(), refetchInterval: 15000, refetchIntervalInBackground: true });
 const clicksQ = queryOptions({ queryKey: ["clicks"], queryFn: () => clickStats(), refetchInterval: 60000 });
@@ -181,8 +182,13 @@ function Admin() {
       </header>
 
       <main className="mx-auto max-w-7xl px-5 py-8">
-        <h1 className="text-4xl">Olá, Andressa 💛</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p>
+        <div className="flex items-center gap-4">
+          <img src={donaFoto} alt="Andressa, dona do Studio D Cabelos" className="h-16 w-16 shrink-0 rounded-full object-cover ring-2 ring-primary/60 shadow-gold" />
+          <div>
+            <h1 className="text-4xl">Olá, Andressa 💛</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" })}</p>
+          </div>
+        </div>
 
         <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
           <Kpi label="Hoje" value={stats.hoje} />
@@ -193,13 +199,13 @@ function Admin() {
           <Kpi label="Cliques WhatsApp (30d)" value={stats.whats} />
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-border">
+        <nav className="sticky top-[57px] z-10 mt-8 flex gap-1 overflow-x-auto whitespace-nowrap rounded-2xl border border-border bg-card p-1.5 shadow-card [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {([["agenda", "Agenda", CalendarDays], ["lista", "Lista de espera", ListChecks], ["pos", "Pós-atendimento", Star], ["pedidos", "Pedidos recentes", LayoutList], ["fotos", `Fotos (${stats.fotos})`, ImageIcon], ["clientes", "Clientes", Users], ["metricas", "Métricas", BarChart3], ["bloqueios", "Bloquear agenda", Ban]] as const).map(([k, l, I]) => (
-            <button key={k} onClick={() => setTab(k)} className={cn("-mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm transition", tab === k ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            <button key={k} onClick={() => setTab(k)} className={cn("flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm transition", tab === k ? "bg-gold font-medium text-primary-foreground shadow-gold" : "text-muted-foreground hover:bg-secondary hover:text-foreground")}>
               <I className="h-4 w-4" /> {l}
             </button>
           ))}
-        </div>
+        </nav>
 
         {(tab === "agenda" || tab === "pedidos") && (
           <div className="mt-5 flex flex-wrap items-center gap-2">
