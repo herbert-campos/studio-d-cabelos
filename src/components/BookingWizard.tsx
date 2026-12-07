@@ -97,26 +97,27 @@ export function BookingWizard({ initialServiceId, onClose }: { initialServiceId?
       if (needPhoto && !photo) { setStep(2); throw new Error("Envie a foto do cabelo para continuar."); }
       const photo_path = photo ? await uploadHairPhoto(photo) : null;
       const finalAnswers = cleanAnswers(service, answers);
-      const { data: created, error } = await supabase.from("bookings").insert({
-        client_name: name.trim(),
-        phone: phone.trim(),
-        service: service.name,
-        variant: finalAnswers["objetivo"] ?? finalAnswers["tom"] ?? finalAnswers["comprimento"] ?? null,
-        price: 0,
-        duration_min: p.duration,
-        booking_date: isoDate(day),
-        booking_time: time,
-        answers: finalAnswers,
-        notes: notes.trim() || null,
-        photo_path,
-        channel: "online",
-        status: "pendente",
-      }).select("id").single();
+      const { data: newId, error } = await supabase.rpc("create_booking_online", {
+        p_client_name: name.trim(),
+        p_phone: phone.trim(),
+        p_service: service.name,
+        p_variant: finalAnswers["objetivo"] ?? finalAnswers["tom"] ?? finalAnswers["comprimento"] ?? null,
+        p_price: 0,
+        p_duration_min: p.duration,
+        p_booking_date: isoDate(day),
+        p_booking_time: time,
+        p_answers: finalAnswers,
+        p_notes: notes.trim() || null,
+        p_photo_path: photo_path,
+      });
       if (error) throw error;
-      if (!created?.id) throw new Error("Não foi possível concluir. Tente novamente.");
+      if (!newId) throw new Error("Não foi possível concluir. Tente novamente.");
       setDone(true);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Não foi possível concluir. Tente novamente.");
+      const detail = e instanceof Error ? e.message : JSON.stringify(e);
+      const code = (e as { code?: string })?.code ? ` [${(e as { code?: string }).code}]` : "";
+      const extra = (e as { details?: string; hint?: string })?.details ? ` ${(e as { details?: string }).details}` : "";
+      setErr(`${detail}${code}${extra} (debug temporário)`);
     } finally {
       setSaving(false);
     }

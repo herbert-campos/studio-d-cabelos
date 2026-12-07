@@ -5,6 +5,8 @@ import loiroLongo from "@/assets/studio-d/loiro-longo.jpg";
 import loiraOndulada from "@/assets/studio-d/loira-ondulada-1.jpg";
 import loiraEspelho from "@/assets/studio-d/loira-espelho.jpg";
 import microSobrancelha from "@/assets/studio-d/micro-sobrancelha.jpg";
+import microLabial from "@/assets/studio-d/micro-labial.jpg";
+import penteadoMake from "@/assets/studio-d/penteado-make.jpg";
 import antesAcobreado from "@/assets/studio-d/antes-acobreado.jpg";
 import donaStudioD from "@/assets/studio-d/dona-studio-d.jpg";
 import retratoPerfil from "@/assets/studio-d/retrato-perfil.jpg";
@@ -253,7 +255,7 @@ export const SERVICES: Service[] = [
     category: "Micropigmentação",
     short: "Micropigmentação labial para lábios com cor e contorno.",
     highlights: ["Cor e contorno"],
-    image: microSobrancelha,
+    image: microLabial,
     duration: SERVICE_DURATIONS["micro-labial"]!,
     price: 0,
     questions: questionsFor("micro-labial"),
@@ -264,7 +266,7 @@ export const SERVICES: Service[] = [
     category: "Corte e Finalização",
     short: "Penteado e maquiagem para festas e ocasiões especiais.",
     highlights: ["Festas e ocasiões especiais"],
-    image: loiraOndulada,
+    image: penteadoMake,
     duration: SERVICE_DURATIONS["penteado-make"]!,
     price: 0,
     questions: questionsFor("penteado-make"),
