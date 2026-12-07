@@ -223,16 +223,34 @@ function Admin() {
         {tab === "agenda" && (
           <div className="mt-6 space-y-8"><IdleForecastSection bookings={data} onOfferWaitlist={() => setTab("lista")} />
             {byDay.length === 0 && <Empty />}
-            {byDay.map(([day, list]) => (
-              <section key={day}>
-                <div className="mb-3 flex items-baseline gap-3">
-                  <h2 className="font-display text-2xl capitalize">{fmtDate(day)}</h2>
-                  {day === today && <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary-foreground">hoje</span>}
-                  <span className="text-xs text-muted-foreground">{list.length} atendimento(s)</span>
-                </div>
-                <div className="space-y-2">{list.map((b) => <BookingRow key={b.id} b={b} onPhoto={setPhoto} />)}</div>
-              </section>
-            ))}
+            {byDay.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {byDay.map(([day, list]) => (
+                  <button key={day} onClick={() => document.getElementById(`dia-${day}`)?.scrollIntoView({ behavior: "smooth", block: "start" })} className={cn("flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-xs", day === today ? "border-primary bg-gold font-medium text-primary-foreground shadow-gold" : "border-border bg-card text-muted-foreground hover:text-foreground")}>
+                    <CalendarDays className="h-3.5 w-3.5" /> <span className="capitalize">{fmtDate(day)}</span>
+                    <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold", day === today ? "bg-primary-foreground/20 text-primary-foreground" : "bg-secondary text-foreground")}>{list.length}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {byDay.map(([day, list]) => {
+              const times = list.map((x) => x.booking_time).sort();
+              return (
+                <section key={day} id={`dia-${day}`} className="scroll-mt-36">
+                  <div className="mb-4 flex flex-wrap items-center gap-3">
+                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gold font-display text-xl text-primary-foreground shadow-gold">{day.split("-")[2]}</div>
+                    <div>
+                      <h2 className="font-display text-2xl capitalize leading-none">{fmtDate(day)}</h2>
+                      <p className="mt-1 text-xs text-muted-foreground">{list.length} atendimento(s) · {times[0]}–{times[times.length - 1]}</p>
+                    </div>
+                    {day === today && <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary-foreground">hoje</span>}
+                  </div>
+                  <div className="relative space-y-3 before:absolute before:bottom-3 before:left-[22px] before:top-3 before:w-px before:bg-primary/25">
+                    {list.map((b) => <TimelineItem key={b.id} b={b} onPhoto={setPhoto} />)}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
 
@@ -275,6 +293,16 @@ function Admin() {
   );
 }
 
+function TimelineItem({ b, onPhoto }: { b: Booking; onPhoto: (b: Booking) => void }) {
+  const dot = b.status === "confirmado" ? "bg-success" : b.status === "concluido" ? "bg-primary/50" : b.status === "cancelado" ? "bg-destructive" : "bg-gold";
+  return (
+    <div className="relative pl-11">
+      <span className={cn("absolute left-[15px] top-7 z-10 h-3.5 w-3.5 rounded-full ring-4 ring-background", dot)} />
+      <BookingRow b={b} onPhoto={onPhoto} />
+    </div>
+  );
+}
+
 function BookingRow({ b, onPhoto, showCreated }: { b: Booking; onPhoto: (b: Booking) => void; showCreated?: boolean }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -295,12 +323,13 @@ function BookingRow({ b, onPhoto, showCreated }: { b: Booking; onPhoto: (b: Book
     onSuccess: () => qc.invalidateQueries({ queryKey: ["bookings"] }),
   });
   const s = st(b.status);
+  const accent = b.status === "confirmado" ? "border-l-success" : b.status === "concluido" ? "border-l-primary/40" : b.status === "cancelado" ? "border-l-destructive" : "border-l-gold";
 
   return (
-    <div className={cn("rounded-2xl border border-border bg-card shadow-card transition", b.status === "cancelado" && "opacity-60")}>
+    <div className={cn("rounded-2xl border border-border border-l-4 bg-card shadow-card transition hover:border-primary/40", accent, b.status === "cancelado" && "opacity-60")}>
       <div className="flex items-center gap-4 p-4">
         <div className="w-16 shrink-0 text-center">
-          <div className="font-display text-2xl leading-none">{b.booking_time}</div>
+          <div className="font-display text-2xl leading-none text-gold">{b.booking_time}</div>
           <div className="mt-1 text-[10px] uppercase tracking-widest text-muted-foreground">{dur(b.duration_min)}</div>
         </div>
         {b.photoUrl ? (
